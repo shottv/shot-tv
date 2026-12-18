@@ -3,6 +3,37 @@ const SUPABASE_URL = "https://akpsjzcuimlwvehbammq.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_23vVIVgRZbhBHm2xCbcczg_Zdg12tMn";
 
 const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+
+// Conserva el código del promotor al entrar desde un enlace personalizado.
+const SHOTTV_PROMOTOR_REF_KEY = "shotTvPromotorPendiente";
+(function capturarCodigoPromotor(){
+  try{
+    const codigo = new URLSearchParams(window.location.search).get("promotor");
+    if(codigo && /^[A-Za-z0-9_-]{3,32}$/.test(codigo)){
+      localStorage.setItem(SHOTTV_PROMOTOR_REF_KEY, codigo.toUpperCase());
+    }
+  }catch(error){ console.warn("No se pudo conservar el código de promotor:", error); }
+})();
+
+async function registrarReferidoPendiente(){
+  const codigo = localStorage.getItem(SHOTTV_PROMOTOR_REF_KEY);
+  if(!codigo || !usuario) return;
+  try{
+    const {data, error} = await db.functions.invoke("registrar-referido", { body: { codigo } });
+    if(error) throw error;
+    if(data?.ok){
+      localStorage.removeItem(SHOTTV_PROMOTOR_REF_KEY);
+      console.info("SHOT TV: atribución de promotor verificada.", data.message || "");
+    }else if(data?.ignored){
+      localStorage.removeItem(SHOTTV_PROMOTOR_REF_KEY);
+      console.info("SHOT TV: no se atribuyó la cuenta porque no es nueva.");
+    }else if(data?.error){
+      console.warn("SHOT TV: no se pudo atribuir el referido:", data.error);
+    }
+  }catch(error){
+    console.warn("SHOT TV: la atribución del promotor queda pendiente para reintentar:", error);
+  }
+}
 const $ = id => document.getElementById(id);
 let peliculas = [];
 
@@ -2332,9 +2363,11 @@ function mostrarAvisoSuscripcion(){
       if(!email||password.length<6){estado.textContent="Escribe tu correo y una contraseña de al menos 6 caracteres.";return;}
       const boton=$("crearCuentaSuscripcion");
       boton.disabled=true;estado.textContent="Creando tu cuenta...";
-      const {error}=await db.auth.signUp({email,password,options:{emailRedirectTo:"https://shottv.github.io/shot-tv/"}});
+      const {data,error}=await db.auth.signUp({email,password,options:{emailRedirectTo:"https://shottv.github.io/shot-tv/"}});
       boton.disabled=false;
-      estado.textContent=error?"No se pudo crear la cuenta. "+error.message:"Cuenta creada. Ahora inicia sesión y selecciona la opción Suscríbete ahora para desbloquear el acceso.";
+      if(error){ estado.textContent="No se pudo crear la cuenta. "+error.message; return; }
+      if(data?.session){ usuario=data.user; await registrarReferidoPendiente(); }
+      estado.textContent="Cuenta creada. Ahora inicia sesión y selecciona la opción Suscríbete ahora para desbloquear el acceso.";
     };
     $("pagarSuscripcion").onclick = async () => {
       const boton = $("pagarSuscripcion");
@@ -2634,6 +2667,7 @@ db.auth.getSession().then(async ({data})=>{
 db.auth.onAuthStateChange((_event,session)=>{
   usuario=session?.user||null;
   actualizarVisibilidadCuenta();
+  if(usuario) setTimeout(()=>registrarReferidoPendiente(),0);
   if(usuario) iniciarVerificacionPruebaShotTV();
   esAdmin=false;
   mostrarAdmin();
