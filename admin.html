@@ -264,7 +264,7 @@
     async function cargarPanel() {
       try {
         const timeout = new Promise((_, reject) =>
-          setTimeout(() => reject(new Error("Tiempo de espera agotado")), 8000)
+          setTimeout(() => reject(new Error("Tiempo de espera agotado")), 12000)
         );
 
         const cargar = async () => {
@@ -272,73 +272,29 @@
           if (sessionError) throw sessionError;
           if (!sessionData.session) throw new Error("INICIAR_SESION");
 
-          // Primero usamos la función de Supabase creada para verificar administradores.
-          // Esto permite validar el acceso aunque la tabla admin_users tenga RLS activado.
-          let autorizado = false;
-
-          try {
-            const { data: adminRpc, error: rpcError } = await db.rpc("is_admin");
-            if (!rpcError && adminRpc === true) {
-              autorizado = true;
-            }
-          } catch (e) {
-            console.warn("No se pudo verificar con is_admin:", e);
+          // La función del servidor valida el rol y consulta Auth sin exponer
+          // la clave service_role en el navegador.
+          const { data, error } = await db.rpc("shottv_admin_dashboard_stats");
+          if (error) throw error;
+          if (!data || typeof data !== "object") {
+            throw new Error("La función de estadísticas no devolvió datos válidos.");
           }
-
-          // Como respaldo, comprobamos directamente la tabla.
-          if (!autorizado) {
-            const { data: adminData, error: adminError } = await db
-              .from("admin_users")
-              .select("user_id")
-              .eq("user_id", sessionData.session.user.id)
-              .limit(1);
-
-            if (!adminError && adminData && adminData.length > 0) {
-              autorizado = true;
-            }
-          }
-
-          if (!autorizado) throw new Error("SIN_PERMISO");
-
-          const [pruebasRes, suscripcionesRes, peliculasRes, topRes] = await Promise.all([
-            // La tabla de pruebas no utiliza una columna "estado".
-            // Una prueba se considera activa mientras su fecha de vencimiento sea posterior a este momento.
-            db.from("shottv_pruebas").select("user_id", { count: "exact" })
-              .gt("fecha_vencimiento", new Date().toISOString()),
-            db.from("shottv_suscripciones").select("user_id", { count: "exact" }).eq("estado", "activa"),
-            db.from("peliculas").select("id", { count: "exact", head: true }),
-            db.from("peliculas").select("titulo, portada, vistas").order("vistas", { ascending: false }).limit(5)
-          ]);
-
-          for (const resultado of [pruebasRes, suscripcionesRes, peliculasRes, topRes]) {
-            if (resultado.error) throw resultado.error;
-          }
-
-          const usuariosUnicos = new Set();
-          (pruebasRes.data || []).forEach(x => x.user_id && usuariosUnicos.add(x.user_id));
-          (suscripcionesRes.data || []).forEach(x => x.user_id && usuariosUnicos.add(x.user_id));
-
-          return {
-            usuarios: usuariosUnicos.size,
-            pruebas: pruebasRes.count ?? (pruebasRes.data || []).length,
-            suscripciones: suscripcionesRes.count ?? (suscripcionesRes.data || []).length,
-            peliculas: peliculasRes.count ?? 0,
-            top: topRes.data || []
-          };
+          return data;
         };
 
         const datos = await Promise.race([cargar(), timeout]);
 
-        document.getElementById("usuarios").textContent = datos.usuarios;
-        document.getElementById("pruebas").textContent = datos.pruebas;
-        document.getElementById("suscripciones").textContent = datos.suscripciones;
-        document.getElementById("peliculas").textContent = datos.peliculas;
+        document.getElementById("usuarios").textContent = Number(datos.usuarios ?? 0);
+        document.getElementById("pruebas").textContent = Number(datos.pruebas ?? 0);
+        document.getElementById("suscripciones").textContent = Number(datos.suscripciones ?? 0);
+        document.getElementById("peliculas").textContent = Number(datos.peliculas ?? 0);
 
         const lista = document.getElementById("peliculasMasVistas");
-        if (!datos.top.length) {
+        const top = Array.isArray(datos.top) ? datos.top : [];
+        if (!top.length) {
           lista.innerHTML = "<p style='color:#b4c8d1'>Aún no hay películas para mostrar.</p>";
         } else {
-          lista.innerHTML = datos.top.map((pelicula, indice) => `
+          lista.innerHTML = top.map((pelicula, indice) => `
             <article class="pelicula">
               ${pelicula.portada
                 ? `<img src="${escaparHtml(pelicula.portada)}" alt="${escaparHtml(pelicula.titulo || "Película")}" onerror="this.style.display='none'">`
@@ -357,10 +313,10 @@
         console.error("Error cargando el panel:", error);
         if (error.message === "INICIAR_SESION") {
           mostrarError("🔐 Debes iniciar sesión en Shot TV antes de abrir este panel.");
-        } else if (error.message === "SIN_PERMISO") {
-          mostrarError("⛔ Tu cuenta no está autorizada como administradora.");
         } else if (error.message === "Tiempo de espera agotado") {
           mostrarError("⚠️ La conexión tardó demasiado. Actualiza la página e inténtalo nuevamente.");
+        } else if (error.code === "42501" || /administrador|permiso/i.test(error.message || "")) {
+          mostrarError("⛔ Tu cuenta no está autorizada como administradora.");
         } else {
           mostrarError("⚠️ No fue posible cargar el panel: " + (error.message || "Error desconocido"));
         }
@@ -370,13 +326,6 @@
     cargarPanel();
   </script>
 
-  <script>
-    /*
-      PASO SIGUIENTE:
-      Aquí conectaremos esta página con tu mismo proyecto de Supabase.
-      No coloques todavía nuevas claves si no es necesario.
-    */
-  </script>
 
 </body>
 </html>
