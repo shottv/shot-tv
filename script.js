@@ -2231,6 +2231,23 @@ async function obtenerSuscripcionActiva(){
   // Una prueba gratuita activa también permite el acceso.
   if(Array.isArray(data) && data.length>0) return true;
 
+  // Acceso temporal de 8 horas para cuentas registradas como promotor.
+  // RLS debe permitir SELECT únicamente sobre la fila propia (user_id = auth.uid()).
+  try{
+    const {data:accesos,error:errorAcceso}=await db
+      .from("shottv_promotor_accesos")
+      .select("fecha_vencimiento")
+      .eq("user_id",usuario.id)
+      .eq("estado","activo")
+      .gt("fecha_vencimiento",new Date().toISOString())
+      .order("fecha_vencimiento",{ascending:false})
+      .limit(1);
+    if(!errorAcceso && Array.isArray(accesos) && accesos.length>0) return true;
+    if(errorAcceso) console.warn("No se pudo comprobar el acceso temporal de promotor:",errorAcceso);
+  }catch(error){
+    console.warn("Error comprobando acceso temporal de promotor:",error);
+  }
+
   return await obtenerPruebaActiva();
 }
 

@@ -30,6 +30,24 @@ async function verificarAdmin(){const {data:{session},error}=await db.auth.getSe
 async function cargar(){const [p,c]=await Promise.all([db.from('shottv_promotores').select('id,nombre,correo,codigo,estado,creado_en').order('creado_en',{ascending:false}),db.from('shottv_promotor_comisiones').select('promotor_id,referido_user_id,importe_pago,comision,estado,fecha_generada')]);if(p.error)throw p.error;if(c.error)throw c.error;const prom=p.data||[],com=c.data||[];$('total').textContent=prom.length;$('activos').textContent=prom.filter(x=>x.estado==='activo').length;$('pendientes').textContent='$'+com.filter(x=>x.estado==='pendiente').reduce((s,x)=>s+Number(x.comision||0),0).toFixed(2);$('filas').innerHTML=prom.length?prom.map(x=>{const url=location.origin+location.pathname.replace(/[^/]*$/,'')+'index.html?promotor='+encodeURIComponent(x.codigo);return `<tr><td>${esc(x.nombre)}</td><td>${esc(x.correo)}</td><td class="code">${esc(x.codigo)}</td><td>${esc(x.estado)}</td><td><button class="secondary" onclick="copiar('${esc(url)}')">Copiar enlace</button></td><td><button class="secondary" onclick="cambiarEstado('${x.id}','${x.estado==='activo'?'pausado':'activo'}')">${x.estado==='activo'?'Pausar':'Activar'}</button></td></tr>`}).join(''):'<tr><td colspan="6" class="empty">Todavía no hay promotores registrados.</td></tr>';$('comisiones').innerHTML=com.length?com.map(x=>{const p=prom.find(y=>y.id===x.promotor_id);return `<tr><td>${esc(p?.nombre||'Promotor')}</td><td>${esc(x.referido_user_id)}</td><td>$${Number(x.importe_pago).toFixed(2)}</td><td>$${Number(x.comision).toFixed(2)}</td><td>${esc(x.estado)}</td><td>${new Date(x.fecha_generada).toLocaleString('es-MX')}</td></tr>`}).join(''):'<tr><td colspan="6" class="empty">Aún no hay comisiones registradas.</td></tr>'}
 window.copiar=async url=>{try{await navigator.clipboard.writeText(url);msg('Enlace copiado. Compártelo con el promotor.')}catch(e){msg('No se pudo copiar automáticamente: '+url)}};
 window.cambiarEstado=async(id,estado)=>{if(!confirm('¿Cambiar el estado del promotor a '+estado+'?'))return;const {error}=await db.from('shottv_promotores').update({estado,actualizado_en:new Date().toISOString()}).eq('id',id);if(error){msg('No se pudo actualizar: '+error.message,true);return}msg('Estado actualizado.');await cargar()};
-$('form').addEventListener('submit',async e=>{e.preventDefault();$('guardar').disabled=true;try{const nombre=$('nombre').value.trim(),correo=$('correo').value.trim().toLowerCase(),codigo=($('codigo').value.trim()||nuevoCodigo()).toUpperCase();const {error}=await db.from('shottv_promotores').insert({nombre,correo,codigo,estado:'activo'});if(error)throw error;$('form').reset();msg('Promotor registrado. El siguiente paso será vincular su cuenta y activar sus 8 horas de acceso.');await cargar()}catch(err){msg('No se pudo registrar: '+(err.message||'Error'),true)}finally{$('guardar').disabled=false}});
+$('form').addEventListener('submit',async e=>{
+ e.preventDefault();$('guardar').disabled=true;
+ try{
+  const {data:{session}}=await db.auth.getSession();
+  if(!session) throw new Error('La sesión administrativa expiró. Inicia sesión nuevamente.');
+  const nombre=$('nombre').value.trim();
+  const correo=$('correo').value.trim().toLowerCase();
+  const codigo=($('codigo').value.trim()||nuevoCodigo()).toUpperCase();
+  const {data,error}=await db.functions.invoke('admin-crear-promotor',{
+   body:{nombre,correo,codigo}
+  });
+  if(error) throw error;
+  if(data?.error) throw new Error(data.error);
+  $('form').reset();
+  msg(data?.mensaje||'Promotor registrado. Se envió la invitación y se activaron sus 8 horas de acceso.');
+  await cargar();
+ }catch(err){msg('No se pudo registrar: '+(err.message||'Error'),true)}
+ finally{$('guardar').disabled=false}
+});
 (async()=>{try{await verificarAdmin();$('app').hidden=false;$('mensaje').hidden=true;await cargar()}catch(e){msg(e.message||'No fue posible validar el acceso.',true)}})();
 </script></body></html>
