@@ -150,18 +150,33 @@ async function actualizarPanelCuenta(){
 
   estado.textContent='Consultando acceso…';
   try{
-    const [suscripcionRes,pruebaRes]=await Promise.all([
+    const [suscripcionRes,pruebaRes,accesoDemoRes,accesoClienteDemoRes]=await Promise.all([
       db.from('shottv_suscripciones').select('estado,fecha_vencimiento').eq('user_id',usuario.id).eq('estado','activa').order('fecha_vencimiento',{ascending:false}).limit(1),
-      db.from('shottv_pruebas').select('estado,fecha_inicio,fecha_vencimiento').eq('user_id',usuario.id).order('fecha_vencimiento',{ascending:false}).limit(1)
+      db.from('shottv_pruebas').select('estado,fecha_inicio,fecha_vencimiento').eq('user_id',usuario.id).order('fecha_vencimiento',{ascending:false}).limit(1),
+      db.from('shottv_promotor_accesos').select('estado,fecha_vencimiento').eq('user_id',usuario.id).eq('estado','activo').gt('fecha_vencimiento',new Date().toISOString()).order('fecha_vencimiento',{ascending:false}).limit(1),
+      db.from('shottv_cliente_demo_accesos').select('estado,fecha_vencimiento').eq('user_id',usuario.id).eq('estado','activo').gt('fecha_vencimiento',new Date().toISOString()).order('fecha_vencimiento',{ascending:false}).limit(1)
     ]);
     if(suscripcionRes.error) throw suscripcionRes.error;
+    if(accesoDemoRes.error) console.warn('No se pudo consultar el acceso demo:',accesoDemoRes.error);
 
     const suscripcion=(suscripcionRes.data||[])[0];
     const prueba=(pruebaRes.data||[])[0];
+    const accesoDemo=(accesoDemoRes.data||[])[0];
+    const accesoClienteDemo=(accesoClienteDemoRes.data||[])[0];
 
     if(suscripcion && new Date(suscripcion.fecha_vencimiento).getTime()>Date.now()){
       const vence=new Date(suscripcion.fecha_vencimiento).toLocaleDateString('es-MX',{year:'numeric',month:'long',day:'numeric'});
       estado.textContent=`Suscripción activa · Vence el ${vence}`;
+      return;
+    }
+    if(accesoClienteDemo && new Date(accesoClienteDemo.fecha_vencimiento).getTime()>Date.now()){
+      const vence=new Date(accesoClienteDemo.fecha_vencimiento).toLocaleString('es-MX',{dateStyle:'short',timeStyle:'short'});
+      estado.textContent=`🎬 Demo de cliente activa · Vence el ${vence}`;
+      return;
+    }
+    if(accesoDemo && new Date(accesoDemo.fecha_vencimiento).getTime()>Date.now()){
+      const vence=new Date(accesoDemo.fecha_vencimiento).toLocaleString('es-MX',{dateStyle:'short',timeStyle:'short'});
+      estado.textContent=`🔐 Acceso demo activo · Vence el ${vence}`;
       return;
     }
     if(prueba && prueba.estado==='activa' && new Date(prueba.fecha_vencimiento).getTime()>Date.now()){
@@ -169,7 +184,7 @@ async function actualizarPanelCuenta(){
       estado.textContent=`🎁 Prueba gratuita activa · Vence el ${vence}`;
       return;
     }
-    estado.textContent='Sin suscripción activa. Suscríbete para acceder al contenido.';
+    estado.textContent='Sin suscripción ni acceso demo activo. Suscríbete para acceder al contenido.';
   }catch(e){
     console.warn('No se pudo consultar el estado de la cuenta:',e);
     estado.textContent='No se pudo consultar el acceso en este momento.';
@@ -2277,6 +2292,21 @@ async function obtenerSuscripcionActiva(){
     if(errorAcceso) console.warn("No se pudo comprobar el acceso temporal de promotor:",errorAcceso);
   }catch(error){
     console.warn("Error comprobando acceso temporal de promotor:",error);
+  }
+
+  // Demo temporal de cliente (3 horas), independiente de las demos de promotores.
+  try{
+    const {data:demoCliente,error:errorDemoCliente}=await db
+      .from("shottv_cliente_demo_accesos")
+      .select("fecha_vencimiento")
+      .eq("user_id",usuario.id)
+      .eq("estado","activo")
+      .gt("fecha_vencimiento",new Date().toISOString())
+      .limit(1);
+    if(!errorDemoCliente && Array.isArray(demoCliente) && demoCliente.length>0) return true;
+    if(errorDemoCliente) console.warn("No se pudo comprobar la demo temporal del cliente:",errorDemoCliente);
+  }catch(error){
+    console.warn("Error comprobando la demo temporal del cliente:",error);
   }
 
   return await obtenerPruebaActiva();
