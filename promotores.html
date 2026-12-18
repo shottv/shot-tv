@@ -23,7 +23,7 @@ const SUPABASE_URL="https://akpsjzcuimlwvehbammq.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY="sb_publishable_23vVIVgRZbhBHm2xCbcczg_Zdg12tMn";
 const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY);
 const $=id=>document.getElementById(id);
-function msg(t,error=false){$('mensaje').textContent=t;$('mensaje').className='msg'+(error?' error':'')}
+function msg(t,error=false){$('mensaje').hidden=false;$('mensaje').textContent=t;$('mensaje').className='msg'+(error?' error':'')}
 function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function nuevoCodigo(){const bytes=new Uint8Array(5);crypto.getRandomValues(bytes);return 'ST'+Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('').toUpperCase()}
 async function verificarAdmin(){const {data:{session},error}=await db.auth.getSession();if(error||!session)throw Error('Inicia sesión en SHOT TV con tu cuenta de administrador.');let ok=false;const rpc=await db.rpc('is_admin');if(!rpc.error&&rpc.data===true)ok=true;if(!ok){const r=await db.from('admin_users').select('user_id').eq('user_id',session.user.id).limit(1);ok=!r.error&&!!r.data?.length}if(!ok)throw Error('Tu cuenta no tiene permisos de administrador.');}
@@ -31,7 +31,11 @@ async function cargar(){const [p,c]=await Promise.all([db.from('shottv_promotore
 window.copiar=async url=>{try{await navigator.clipboard.writeText(url);msg('Enlace copiado. Compártelo con el promotor.')}catch(e){msg('No se pudo copiar automáticamente: '+url)}};
 window.cambiarEstado=async(id,estado)=>{if(!confirm('¿Cambiar el estado del promotor a '+estado+'?'))return;const {error}=await db.from('shottv_promotores').update({estado,actualizado_en:new Date().toISOString()}).eq('id',id);if(error){msg('No se pudo actualizar: '+error.message,true);return}msg('Estado actualizado.');await cargar()};
 $('form').addEventListener('submit',async e=>{
- e.preventDefault();$('guardar').disabled=true;
+ e.preventDefault();
+ if($('guardar').disabled)return;
+ $('guardar').disabled=true;
+ $('guardar').textContent='Registrando…';
+ msg('Registrando promotor. Espera la confirmación…');
  try{
   const {data:{session}}=await db.auth.getSession();
   if(!session) throw new Error('La sesión administrativa expiró. Inicia sesión nuevamente.');
@@ -44,10 +48,10 @@ $('form').addEventListener('submit',async e=>{
   if(error) throw error;
   if(data?.error) throw new Error(data.error);
   $('form').reset();
-  msg(data?.mensaje||'Promotor registrado. Se envió la invitación y se activaron sus 8 horas de acceso.');
+  msg(data?.mensaje||'Promotor registrado correctamente.');
   await cargar();
  }catch(err){msg('No se pudo registrar: '+(err.message||'Error'),true)}
- finally{$('guardar').disabled=false}
+ finally{$('guardar').disabled=false;$('guardar').textContent='Registrar promotor'}
 });
 (async()=>{try{await verificarAdmin();$('app').hidden=false;$('mensaje').hidden=true;await cargar()}catch(e){msg(e.message||'No fue posible validar el acceso.',true)}})();
 </script></body></html>
