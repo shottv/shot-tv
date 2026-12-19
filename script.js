@@ -108,22 +108,30 @@ function instalarMenuCuenta(){
   wrap.innerHTML=`<button id="shotTvCuentaBtn" type="button" aria-expanded="false">🔐 Iniciar sesión</button>
     <div id="shotTvCuentaPanel" role="dialog" aria-label="Mi cuenta">
       <strong>Mi cuenta Shot TV</strong>
-      <div class="cuenta-label">Correo electrónico</div><div class="cuenta-valor" id="shotTvCuentaCorreo">—</div>
-      <div class="cuenta-label">Estado de suscripción</div><div id="shotTvCuentaEstado">Consultando…</div>
-      <button id="shotTvCerrarSesion" type="button">Cerrar sesión</button>
+      <div id="shotTvCuentaLogin">
+        <div class="cuenta-label">Correo electrónico</div>
+        <input id="shotTvCuentaEmail" type="email" autocomplete="username" placeholder="Tu correo" style="width:100%;box-sizing:border-box;margin:4px 0 10px;padding:10px;border-radius:7px;border:1px solid #34536a;background:#10283a;color:#fff">
+        <div class="cuenta-label">Contraseña</div>
+        <input id="shotTvCuentaPassword" type="password" autocomplete="current-password" placeholder="Tu contraseña" style="width:100%;box-sizing:border-box;margin:4px 0 10px;padding:10px;border-radius:7px;border:1px solid #34536a;background:#10283a;color:#fff">
+        <button id="shotTvCuentaEntrar" type="button" style="width:100%;padding:10px;border:0;border-radius:8px;background:#0875df;color:#fff;font-weight:700;cursor:pointer">INICIAR SESIÓN</button>
+        <div id="shotTvCuentaLoginMsg" role="status" style="font-size:12px;margin-top:9px"></div>
+      </div>
+      <div id="shotTvCuentaDatos" hidden>
+        <div class="cuenta-label">Correo electrónico</div><div class="cuenta-valor" id="shotTvCuentaCorreo">—</div>
+        <div class="cuenta-label">Estado de suscripción</div><div id="shotTvCuentaEstado">Consultando…</div>
+        <button id="shotTvCerrarSesion" type="button">Cerrar sesión</button>
+      </div>
     </div>`;
   const nav=document.querySelector('header nav') || document.querySelector('header') || document.querySelector('nav');
   if(nav) nav.appendChild(wrap); else document.body.appendChild(wrap);
   const btn=document.getElementById('shotTvCuentaBtn'), panel=document.getElementById('shotTvCuentaPanel');
   btn.addEventListener('click',async()=>{
-    if(!usuario){
-      abrirAdministracion();
-      return;
-    }
     const abierto=panel.classList.toggle('abierto'); btn.setAttribute('aria-expanded',String(abierto));
-    if(abierto) await actualizarPanelCuenta();
+    if(abierto && usuario) await actualizarPanelCuenta();
   });
   document.addEventListener('click',e=>{if(!wrap.contains(e.target)){panel.classList.remove('abierto');btn.setAttribute('aria-expanded','false')}});
+  document.getElementById('shotTvCuentaEntrar').addEventListener('click',()=>iniciarSesion('cuenta'));
+  document.getElementById('shotTvCuentaPassword').addEventListener('keydown',e=>{if(e.key==='Enter') iniciarSesion('cuenta')});
   document.getElementById('shotTvCerrarSesion').addEventListener('click',async()=>{
     const b=document.getElementById('shotTvCerrarSesion'); b.disabled=true; b.textContent='Cerrando sesión…';
     await cerrarSesion(); panel.classList.remove('abierto'); b.disabled=false; b.textContent='Cerrar sesión'; actualizarVisibilidadCuenta();
@@ -139,7 +147,10 @@ function actualizarVisibilidadCuenta(){
     btn.setAttribute('aria-expanded','false');
   }
   const panel=document.getElementById('shotTvCuentaPanel');
-  if(panel && !usuario) panel.classList.remove('abierto');
+  const login=document.getElementById('shotTvCuentaLogin');
+  const datos=document.getElementById('shotTvCuentaDatos');
+  if(login) login.hidden=!!usuario;
+  if(datos) datos.hidden=!usuario;
   const correo=document.getElementById('shotTvCuentaCorreo'); if(correo) correo.textContent=usuario?.email||'—';
 }
 async function actualizarPanelCuenta(){
@@ -657,6 +668,21 @@ async function actualizarEstadoSolicitud(id,estado){
   await cargarControlSolicitudes();
 }
 
+function mostrarBienvenidaDemo(){
+  let aviso=document.getElementById('shotTvBienvenidaDemo');
+  if(!aviso){
+    aviso=document.createElement('div');
+    aviso.id='shotTvBienvenidaDemo';
+    aviso.setAttribute('role','status');
+    aviso.setAttribute('aria-live','polite');
+    aviso.style.cssText='max-width:1100px;margin:18px auto;padding:14px 18px;border:1px solid #237d58;border-radius:10px;background:#0d3028;color:#fff;line-height:1.5;box-sizing:border-box';
+    const catalogo=document.getElementById('catalogo');
+    catalogo?.parentNode.insertBefore(aviso,catalogo);
+  }
+  aviso.innerHTML='<strong style="display:block;font-size:18px;margin-bottom:4px">¡Bienvenido a SHOT TV!</strong><span>Tu demo está activo. Disfruta del catálogo durante el tiempo autorizado.</span>';
+  aviso.style.display='block';
+}
+
 function abrirAdministracion(e){
   if(e) e.preventDefault();
   const adminSection=$("admin");
@@ -671,24 +697,31 @@ function abrirAdministracion(e){
   },250);
 }
 
-async function iniciarSesion(){
-  const email=$("loginEmail").value.trim();
-  const password=$("loginPassword").value;
+async function iniciarSesion(origen='admin'){
+  const esAccesoCuenta=origen==='cuenta';
+  const email=(esAccesoCuenta?$("shotTvCuentaEmail")?.value:$("loginEmail")?.value||'').trim();
+  const password=esAccesoCuenta?$("shotTvCuentaPassword")?.value:$("loginPassword")?.value; 
+  const boton=esAccesoCuenta?$("shotTvCuentaEntrar"):$("loginBtn");
   if(!email||!password){
-    mensaje("loginMsg","Escribe correo y contraseña.",true);
+    if(esAccesoCuenta) $("shotTvCuentaLoginMsg").textContent='Escribe correo y contraseña.';
+    else mensaje("loginMsg","Escribe correo y contraseña.",true);
     return;
   }
-  $("loginBtn").disabled=true;
-  mensaje("loginMsg","Iniciando sesión...");
+  if(boton) boton.disabled=true;
+  if(esAccesoCuenta) $("shotTvCuentaLoginMsg").textContent='Iniciando sesión…';
+  else mensaje("loginMsg","Iniciando sesión...");
   const {data,error}=await db.auth.signInWithPassword({email,password});
-  $("loginBtn").disabled=false;
+  if(boton) boton.disabled=false;
   if(error){
-    mensaje("loginMsg","Correo o contraseña incorrectos.",true);
+    if(esAccesoCuenta) $("shotTvCuentaLoginMsg").textContent='Correo o contraseña incorrectos.';
+    else mensaje("loginMsg","Correo o contraseña incorrectos.",true);
     return;
   }
   usuario=data.user;
-  $("loginPassword").value="";
-  mensaje("loginMsg","");
+  if($("loginPassword")) $("loginPassword").value="";
+  if($("shotTvCuentaPassword")) $("shotTvCuentaPassword").value="";
+  if(esAccesoCuenta) $("shotTvCuentaLoginMsg").textContent='';
+  else mensaje("loginMsg","");
   await verificarRolAdministrador();
   mostrarAdmin();
   actualizarVisibilidadCuenta();
@@ -704,6 +737,11 @@ async function iniciarSesion(){
   $("buscar").classList.remove("hidden");
   await cargarMiLista();
   await cargarContinuarViendo();
+  if(usuario.user_metadata?.tipo_cuenta==='demo_cliente') mostrarBienvenidaDemo();
+  const cuentaPanel=$("shotTvCuentaPanel");
+  cuentaPanel?.classList.remove('abierto');
+  $("shotTvCuentaBtn")?.setAttribute('aria-expanded','false');
+  actualizarVisibilidadCuenta();
   requestAnimationFrame(()=>window.scrollTo({top:0,left:0,behavior:"smooth"}));
 }
 
