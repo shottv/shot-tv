@@ -725,6 +725,7 @@ async function iniciarSesion(origen='admin'){
   await verificarRolAdministrador();
   mostrarAdmin();
   actualizarVisibilidadCuenta();
+  await programarCorteDemo();
   if(esAdmin){
     abrirAdministracion();
     return;
@@ -746,6 +747,7 @@ async function iniciarSesion(origen='admin'){
 }
 
 async function cerrarSesion(){
+  cancelarCorteDemo();
   await db.auth.signOut();
   usuario=null;
   $("admin").classList.add("hidden");
@@ -2303,6 +2305,94 @@ async function obtenerPruebaActiva(){
   return Array.isArray(data) && data.length>0;
 }
 
+// Corte automático de demos: evita que una película siga reproduciéndose
+// después de la fecha de vencimiento registrada en Supabase.
+let shotTvDemoTimer = null;
+let shotTvDemoExpiry = null;
+let shotTvDemoCutting = false;
+
+function cancelarCorteDemo(){
+  if(shotTvDemoTimer){ clearTimeout(shotTvDemoTimer); shotTvDemoTimer=null; }
+  shotTvDemoExpiry=null;
+}
+
+async function finalizarDemoPorVencimiento(){
+  if(shotTvDemoCutting) return;
+  shotTvDemoCutting=true;
+  cancelarCorteDemo();
+  try{
+    // Guardar el último avance antes de detener y destruir los reproductores.
+    await guardarProgresoActual(true);
+    if($("modal")?.classList.contains("open")){
+      $("modal").classList.remove("custom-fullscreen","open");
+    }
+    document.body.style.overflow="";
+    limpiarReproductores();
+    peliculaActualParaCast=null;
+    peliculaActualProgreso=null;
+    const relacionadas=document.getElementById("peliculasRelacionadas");
+    if(relacionadas) relacionadas.style.display="none";
+    mostrarAvisoSuscripcion();
+    const estado=$("estadoAvisoSuscripcion");
+    if(estado) estado.textContent="Tu demo ha finalizado. Suscríbete a SHOT TV para continuar disfrutando de tus películas.";
+  }finally{
+    shotTvDemoCutting=false;
+  }
+}
+
+async function programarCorteDemo(){
+  cancelarCorteDemo();
+  if(!usuario) return;
+  try{
+    const {data:admin,error:adminError}=await db.rpc("is_admin");
+    if(!adminError && admin===true) return;
+
+    // Una suscripción pagada vigente prevalece sobre cualquier demo.
+    const ahora=new Date().toISOString();
+    const {data:suscripciones,error:errorSus}=await db.from("shottv_suscripciones")
+      .select("fecha_vencimiento").eq("user_id",usuario.id).eq("estado","activa")
+      .gt("fecha_vencimiento",ahora).order("fecha_vencimiento",{ascending:false}).limit(1);
+    if(!errorSus && Array.isArray(suscripciones) && suscripciones.length) return;
+
+    // Consultar las demos temporales vigentes de cliente y promotor.
+    const [clienteRes,promotorRes]=await Promise.all([
+      db.from("shottv_cliente_demo_accesos").select("fecha_vencimiento")
+        .eq("user_id",usuario.id).eq("estado","activo").order("fecha_vencimiento",{ascending:false}).limit(1),
+      db.from("shottv_promotor_accesos").select("fecha_vencimiento")
+        .eq("user_id",usuario.id).eq("estado","activo").order("fecha_vencimiento",{ascending:false}).limit(1)
+    ]);
+    if(clienteRes.error) console.warn("No se pudo consultar el vencimiento de demo cliente:",clienteRes.error);
+    if(promotorRes.error) console.warn("No se pudo consultar el vencimiento de demo promotor:",promotorRes.error);
+
+    const fechas=[clienteRes.data?.[0]?.fecha_vencimiento,promotorRes.data?.[0]?.fecha_vencimiento]
+      .filter(Boolean).map(v=>new Date(v).getTime()).filter(Number.isFinite);
+    if(!fechas.length) return;
+    const vence=Math.max(...fechas);
+    shotTvDemoExpiry=vence;
+    const restante=vence-Date.now();
+    if(restante<=0){
+      await finalizarDemoPorVencimiento();
+      return;
+    }
+    // Los navegadores limitan setTimeout a ~24.8 días; el callback vuelve a comprobar.
+    shotTvDemoTimer=setTimeout(()=>{
+      if(shotTvDemoExpiry && Date.now()>=shotTvDemoExpiry) finalizarDemoPorVencimiento();
+      else programarCorteDemo();
+    },Math.min(restante,2147480000));
+  }catch(error){
+    console.warn("No se pudo programar el corte automático de la demo:",error);
+  }
+}
+
+function comprobarVencimientoDemoEnPrimerPlano(){
+  if(shotTvDemoExpiry && Date.now()>=shotTvDemoExpiry) finalizarDemoPorVencimiento();
+}
+
+document.addEventListener("visibilitychange",()=>{
+  if(!document.hidden) comprobarVencimientoDemoEnPrimerPlano();
+});
+window.addEventListener("focus",comprobarVencimientoDemoEnPrimerPlano);
+
 async function obtenerSuscripcionActiva(){
   if(!usuario) return false;
 
@@ -2691,7 +2781,10 @@ $("modal").onclick=e=>{if(e.target===$("modal"))cerrar()};
 
 const shotTvVideoProgreso=$("player");
 if(shotTvVideoProgreso){
-  shotTvVideoProgreso.addEventListener("timeupdate",()=>guardarProgresoActual(false));
+  shotTvVideoProgreso.addEventListener("timeupdate",()=>{
+    comprobarVencimientoDemoEnPrimerPlano();
+    guardarProgresoActual(false);
+  });
   shotTvVideoProgreso.addEventListener("pause",()=>guardarProgresoActual(true));
   shotTvVideoProgreso.addEventListener("ended",()=>guardarProgresoActual(true));
 }
@@ -2742,6 +2835,7 @@ db.auth.getSession().then(async ({data})=>{
 
   await verificarRolAdministrador();
   mostrarAdmin();
+  await programarCorteDemo();
   // El catálogo ya se inició de forma independiente para no depender de la sesión.
   await cargarContinuarViendo();
   iniciarVerificacionPruebaShotTV();
@@ -2749,6 +2843,7 @@ db.auth.getSession().then(async ({data})=>{
 
 db.auth.onAuthStateChange((_event,session)=>{
   usuario=session?.user||null;
+  if(!usuario) cancelarCorteDemo();
   actualizarVisibilidadCuenta();
   if(usuario) setTimeout(()=>registrarReferidoPendiente(),0);
   if(usuario) iniciarVerificacionPruebaShotTV();
@@ -2758,6 +2853,7 @@ db.auth.onAuthStateChange((_event,session)=>{
   setTimeout(async ()=>{
     await verificarRolAdministrador();
     mostrarAdmin();
+    await programarCorteDemo();
     await cargarContinuarViendo();
   },0);
 });
