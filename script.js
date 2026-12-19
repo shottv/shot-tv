@@ -17,7 +17,8 @@ const SHOTTV_PROMOTOR_REF_KEY = "shotTvPromotorPendiente";
 
 async function registrarReferidoPendiente(){
   const codigo = localStorage.getItem(SHOTTV_PROMOTOR_REF_KEY);
-  if(!codigo || !usuario) return;
+  // Las cuentas demo de clientes son independientes y nunca generan referidos.
+  if(!codigo || !usuario || usuario.user_metadata?.tipo_cuenta === "demo_cliente") return;
   try{
     const {data, error} = await db.functions.invoke("registrar-referido", { body: { codigo } });
     if(error) throw error;
@@ -688,8 +689,22 @@ async function iniciarSesion(){
   usuario=data.user;
   $("loginPassword").value="";
   mensaje("loginMsg","");
+  await verificarRolAdministrador();
   mostrarAdmin();
-  abrirAdministracion();
+  actualizarVisibilidadCuenta();
+  if(esAdmin){
+    abrirAdministracion();
+    return;
+  }
+  // Una cuenta cliente (incluida la demo) entra al catálogo, nunca al panel admin.
+  $("admin").classList.add("hidden");
+  $("catalogo").classList.remove("hidden");
+  $("negocios").classList.add("hidden");
+  $("enVivo").classList.add("hidden");
+  $("buscar").classList.remove("hidden");
+  await cargarMiLista();
+  await cargarContinuarViendo();
+  requestAnimationFrame(()=>window.scrollTo({top:0,left:0,behavior:"smooth"}));
 }
 
 async function cerrarSesion(){
@@ -2294,7 +2309,7 @@ async function obtenerSuscripcionActiva(){
     console.warn("Error comprobando acceso temporal de promotor:",error);
   }
 
-  // Demo temporal de cliente (3 horas), independiente de las demos de promotores.
+  // Demo temporal de cliente (1 hora), independiente de las demos de promotores.
   try{
     const {data:demoCliente,error:errorDemoCliente}=await db
       .from("shottv_cliente_demo_accesos")
