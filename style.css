@@ -434,3 +434,32 @@ input{background:#111f32;color:#fff;border:1px solid #263a52;padding:11px;border
     font-size:13px !important;
   }
 }
+
+
+/* SHOT TV: ficha informativa independiente del reproductor */
+.shot-ficha-modal{z-index:999990;padding:22px;overflow-y:auto;}
+.shot-ficha-box{position:relative;width:min(900px,96vw);max-height:92vh;overflow-y:auto;background:#071725;border:1px solid #1d3a52;border-radius:16px;box-shadow:0 22px 70px #000b;color:#fff;padding:28px;}
+.shot-ficha-close{position:absolute;right:14px;top:14px;width:40px;height:40px;border:0;border-radius:50%;background:#24384a;color:#fff;font-size:20px;cursor:pointer;z-index:2;}
+.shot-ficha-layout{display:grid;grid-template-columns:minmax(190px,290px) minmax(0,1fr);gap:30px;align-items:center;}
+.shot-ficha-poster{display:block;width:100%;max-height:68vh;aspect-ratio:2/3;object-fit:cover;border-radius:10px;background:#102235;box-shadow:0 10px 30px #0007;}
+.shot-ficha-info{min-width:0;padding:12px 8px 12px 0;}
+.shot-ficha-kicker{color:#65c8ef;font-size:11px;font-weight:800;letter-spacing:1.2px;margin-bottom:12px;}
+.shot-ficha-info h2{font-size:clamp(25px,4vw,38px);line-height:1.12;margin:0 38px 14px 0;overflow-wrap:anywhere;}
+.shot-ficha-meta{color:#a9c4d7;font-size:15px;margin-bottom:22px;}
+.shot-ficha-description{color:#d4e0e9;font-size:15px;line-height:1.65;min-height:48px;margin:0 0 25px;}
+.shot-ficha-play,.shot-ficha-back{display:block;width:100%;max-width:330px;border:0;border-radius:8px;padding:14px 18px;font-weight:800;cursor:pointer;}
+.shot-ficha-play{background:#0879d8;color:#fff;font-size:15px;box-shadow:0 5px 18px #0879d844;}
+.shot-ficha-play:hover{background:#0b8bf4;}
+.shot-ficha-back{margin-top:10px;background:#1c3042;color:#dbeafe;font-size:13px;}
+@media(max-width:650px){
+ .shot-ficha-modal{padding:12px;align-items:flex-start;}
+ .shot-ficha-box{width:100%;max-height:calc(100dvh - 24px);padding:18px;border-radius:13px;}
+ .shot-ficha-layout{grid-template-columns:minmax(0,1fr);gap:18px;}
+ .shot-ficha-poster{width:min(58vw,220px);max-height:36vh;margin:4px auto 0;}
+ .shot-ficha-info{padding:0;}
+ .shot-ficha-kicker{font-size:10px;margin-bottom:8px;}
+ .shot-ficha-info h2{font-size:25px;margin-right:34px;}
+ .shot-ficha-meta{margin-bottom:14px;}
+ .shot-ficha-description{font-size:14px;margin-bottom:18px;}
+ .shot-ficha-play,.shot-ficha-back{max-width:none;}
+}

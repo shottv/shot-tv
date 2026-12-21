@@ -269,7 +269,7 @@ async function cargarNetflixVisto(){
   const lista=data||[];
   estado.textContent=lista.length ? "" : "Aún no hay películas seleccionadas.";
   grid.innerHTML=lista.map(m=>`
-    <article class="card" style="position:relative;" onclick="abrir(${Number(m.id)})">
+    <article class="card" style="position:relative;" onclick="mostrarFichaPelicula(${Number(m.id)})">
       <img class="poster" src="${esc(m.portada)}" alt="${esc(m.titulo)}" loading="lazy" decoding="async">
       <div class="info">
         <h3>${esc(m.titulo)}</h3>
@@ -526,6 +526,40 @@ async function restaurarProgresoEnVideo(progreso){
   else video.addEventListener("loadedmetadata",aplicar,{once:true});
 }
 
+// Ficha informativa independiente. No abre el reproductor ni valida acceso hasta pulsar Reproducir.
+let peliculaEnFicha = null;
+function mostrarFichaPelicula(id){
+  const m=peliculas.find(x=>Number(x.id)===Number(id));
+  if(!m) return;
+  peliculaEnFicha=m;
+  const portada=$("fichaPortada");
+  portada.src=m.portada||"";
+  portada.alt=m.titulo||"Portada de película";
+  $("fichaTitulo").textContent=m.titulo||"Película";
+  const meta=[$("fichaMeta")];
+  $("fichaMeta").textContent=[m.año,m.genero].filter(v=>v!==null && v!==undefined && String(v).trim()!=="").join(" · ");
+  // La tabla actual de películas no incluye descripción; no se inventa contenido.
+  $("fichaDescripcion").textContent=m.descripcion||"Consulta la información disponible y pulsa Reproducir para comenzar.";
+  const panel=$("fichaPelicula");
+  panel.classList.add("open");
+  panel.setAttribute("aria-hidden","false");
+  document.body.style.overflow="hidden";
+}
+function cerrarFichaPelicula(){
+  const panel=$("fichaPelicula");
+  if(!panel) return;
+  panel.classList.remove("open");
+  panel.setAttribute("aria-hidden","true");
+  peliculaEnFicha=null;
+  document.body.style.overflow="";
+}
+async function reproducirDesdeFicha(){
+  const id=peliculaEnFicha?.id;
+  if(id===undefined || id===null) return;
+  cerrarFichaPelicula();
+  await abrir(id);
+}
+
 function render(){
   const q=$("buscar").value.toLowerCase().trim();
   const lista=peliculas.filter(m=>String(m.titulo||"").toLowerCase().includes(q));
@@ -540,7 +574,7 @@ function render(){
   }
 
   $("grid").innerHTML=lista.map(m=>`
-    <article class="card" onclick="abrir(${Number(m.id)})">
+    <article class="card" onclick="mostrarFichaPelicula(${Number(m.id)})">
       <img class="poster" src="${esc(m.portada)}" alt="${esc(m.titulo)}" loading="lazy" decoding="async">
       <div class="info">
         <h3>${esc(m.titulo)}</h3>
@@ -2739,6 +2773,11 @@ async function cerrar(){
 }
 
 $("buscar").oninput=render;
+if($("cerrarFicha")) $("cerrarFicha").onclick=cerrarFichaPelicula;
+if($("fichaVolver")) $("fichaVolver").onclick=cerrarFichaPelicula;
+if($("fichaReproducir")) $("fichaReproducir").onclick=reproducirDesdeFicha;
+if($("fichaPelicula")) $("fichaPelicula").addEventListener("click",e=>{if(e.target.id==="fichaPelicula") cerrarFichaPelicula();});
+document.addEventListener("keydown",e=>{if(e.key==="Escape" && $("fichaPelicula")?.classList.contains("open")) cerrarFichaPelicula();});
 $("buscarNegocio").oninput=renderNegocios;
 $("filtroCategoria").onchange=renderNegocios;
 $("catalogoLink").onclick=abrirCatalogo;

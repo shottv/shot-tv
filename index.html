@@ -938,6 +938,24 @@ a[href*="wa.me"],a[href*="api.whatsapp.com"]{
 </div>
 
 
+<!-- FICHA INFORMATIVA: independiente del reproductor -->
+<div id="fichaPelicula" class="modal shot-ficha-modal" aria-hidden="true">
+  <section class="shot-ficha-box" role="dialog" aria-modal="true" aria-labelledby="fichaTitulo">
+    <button id="cerrarFicha" class="shot-ficha-close" type="button" aria-label="Volver al catálogo">✕</button>
+    <div class="shot-ficha-layout">
+      <img id="fichaPortada" class="shot-ficha-poster" src="" alt="">
+      <div class="shot-ficha-info">
+        <div class="shot-ficha-kicker">SHOT TV · INFORMACIÓN DE LA PELÍCULA</div>
+        <h2 id="fichaTitulo"></h2>
+        <div id="fichaMeta" class="shot-ficha-meta"></div>
+        <p id="fichaDescripcion" class="shot-ficha-description"></p>
+        <button id="fichaReproducir" class="shot-ficha-play" type="button">▶ REPRODUCIR</button>
+        <button id="fichaVolver" class="shot-ficha-back" type="button">← Volver al catálogo</button>
+      </div>
+    </div>
+  </section>
+</div>
+
 <!-- REPRODUCTOR -->
 <div id="modal" class="modal">
 
@@ -996,7 +1014,7 @@ a[href*="wa.me"],a[href*="api.whatsapp.com"]{
 <script src="https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1"></script>
 
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-<script src="script.js?v=20261219-corte-demo"></script>
+<script src="script.js?v=20261221-ficha-pelicula"></script>
 <script>
 /* Mantiene visible el formulario al terminar de agregar una película. */
 (function(){
