@@ -526,24 +526,44 @@ async function restaurarProgresoEnVideo(progreso){
   else video.addEventListener("loadedmetadata",aplicar,{once:true});
 }
 
-// Ficha informativa independiente. No abre el reproductor ni valida acceso hasta pulsar Reproducir.
+// Ficha informativa independiente. La sinopsis se consulta a TMDB mediante Supabase Edge Function.
 let peliculaEnFicha = null;
-function mostrarFichaPelicula(id){
+const cacheSinopsisTMDB = new Map();
+let solicitudFichaActual = 0;
+async function obtenerSinopsisTMDB(pelicula){
+  const clave=`${String(pelicula.titulo||"").trim().toLowerCase()}|${String(pelicula.año||"").slice(0,4)}`;
+  if(cacheSinopsisTMDB.has(clave)) return cacheSinopsisTMDB.get(clave);
+  const {data,error}=await db.functions.invoke("tmdb-sinopsis",{
+    body:{titulo:String(pelicula.titulo||"").trim(),anio:String(pelicula.año||"").slice(0,4)}
+  });
+  if(error) throw error;
+  const sinopsis=String(data?.sinopsis||"").trim();
+  cacheSinopsisTMDB.set(clave,sinopsis);
+  return sinopsis;
+}
+async function mostrarFichaPelicula(id){
   const m=peliculas.find(x=>Number(x.id)===Number(id));
   if(!m) return;
   peliculaEnFicha=m;
+  const solicitud=++solicitudFichaActual;
   const portada=$("fichaPortada");
   portada.src=m.portada||"";
   portada.alt=m.titulo||"Portada de película";
   $("fichaTitulo").textContent=m.titulo||"Película";
-  const meta=[$("fichaMeta")];
   $("fichaMeta").textContent=[m.año,m.genero].filter(v=>v!==null && v!==undefined && String(v).trim()!=="").join(" · ");
-  // La tabla actual de películas no incluye descripción; no se inventa contenido.
-  $("fichaDescripcion").textContent=m.descripcion||"Consulta la información disponible y pulsa Reproducir para comenzar.";
+  $("fichaDescripcion").textContent="Buscando sinopsis…";
   const panel=$("fichaPelicula");
   panel.classList.add("open");
   panel.setAttribute("aria-hidden","false");
   document.body.style.overflow="hidden";
+  try{
+    const sinopsis=await obtenerSinopsisTMDB(m);
+    if(solicitud!==solicitudFichaActual) return;
+    $("fichaDescripcion").textContent=sinopsis||"Sinopsis no disponible en TMDB para esta película.";
+  }catch(error){
+    console.warn("SHOT TV: no se pudo consultar la sinopsis en TMDB:",error);
+    if(solicitud===solicitudFichaActual) $("fichaDescripcion").textContent="No se pudo cargar la sinopsis. Intenta nuevamente más tarde.";
+  }
 }
 function cerrarFichaPelicula(){
   const panel=$("fichaPelicula");
